@@ -194,15 +194,6 @@ window.dash = (() => {
     <div class="rg-chart" data-draw="tsma" data-mode="levels" data-source="regression_levels"></div>
   </section>
 
-  <details class="rg-card rg-details" id="diagnostics-levels">
-    <summary>Model checks for the levels regression</summary>
-    <div class="rg-tablewrap">
-      <table class="rg-table" data-source="diagnostics_levels" data-row-key="test">
-        <thead><tr><th data-field="test">Test</th><th data-field="value">Value</th><th data-field="reading" class="rg-wrap">Reading</th></tr></thead>
-        <tbody data-draw="diagtbl" data-mode="levels"></tbody>
-      </table>
-    </div>
-  </details>
   </div>
 
   <div class="rg-mode" data-mode="changes" id="mode-changes" hidden>
@@ -242,15 +233,6 @@ window.dash = (() => {
     <div class="rg-chart" data-draw="residchart" data-mode="changes" data-source="regression_changes resid_stats_changes"></div>
   </section>
 
-  <details class="rg-card rg-details" id="diagnostics-changes">
-    <summary>Model checks for the daily-change regression</summary>
-    <div class="rg-tablewrap">
-      <table class="rg-table" data-source="diagnostics_changes" data-row-key="test">
-        <thead><tr><th data-field="test">Test</th><th data-field="value">Value</th><th data-field="reading" class="rg-wrap">Reading</th></tr></thead>
-        <tbody data-draw="diagtbl" data-mode="changes"></tbody>
-      </table>
-    </div>
-  </details>
   </div>
 </div>
 
@@ -701,7 +683,6 @@ dash.draw('tsma', (el) => {
 });
 </script>
 
-<p class="rg-foot">Source: EUR 5s10s30s 6s (6-month Euribor swaps), Vol(3m10y), SOFR 5s10s30s, OAT/RX and 1y1y 6s (EUSA0101) daily closes from the uploaded workbook. 6-month window: 18 May to 17 Nov 2026, 128 days; 3-month window: 17 Aug to 17 Nov 2026, 65 days. Days without a SOFR 5s10s30s close are dropped. 1y1y 6s multiplied by 100 so every series is in bp. OLS estimated in Python (statsmodels); Newey-West standard errors with 5 lags. Figures are a fixed snapshot as of 17 Nov 2026.</p>
 <script>dash.run();</script>
 <script>
 (() => {
