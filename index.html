@@ -82,6 +82,19 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .rg-zoomctl button:hover:not(:disabled) { background: var(--color-bg); }
 .rg-zoomctl .rg-zoomval { min-width: 56px; text-align: center; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; border-left: 1px solid var(--color-border-line); padding: 6px 4px; }
 .rg-zoomctl #rg-zoom-reset { font-size: var(--cds-font-size-caption); }
+/* Signal backtest */
+.bt-bars{display:grid;gap:6px;font-size:var(--cds-font-size-caption)}
+.bt-bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em 6em;gap:10px;align-items:center;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:4px 6px;border-radius:6px;cursor:pointer;min-height:36px}
+.bt-bar:hover{background:var(--color-bg)}.bt-bar[aria-pressed=true]{background:var(--color-bg);font-weight:var(--cds-font-weight-medium)}
+.bt-track{position:relative;height:14px}.bt-track i{position:absolute;top:0;height:14px;border-radius:2px;background:color-mix(in srgb,var(--c0) 55%,transparent)}
+.bt-bar[aria-pressed=true] .bt-track i{background:var(--c0)}.bt-track b{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--cds-chart-reference)}
+.bt-v{text-align:right;font-variant-numeric:tabular-nums}.bt-h{color:var(--color-fg-muted);text-align:right}
+.bt-rec{color:var(--c1)}.bt-pay{color:var(--c0)}.bt-neg{color:var(--cds-chart-status-critical)}
+#bt-section .rg-chart svg{width:100%}
+#bt-section .rg-switch{flex-wrap:wrap}#bt-section .rg-seg{min-height:36px}
+.bt-lab{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);margin-right:6px;align-self:center}
+.bt-grp{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px}
+#bt-section .rg-card ul{margin:0;padding-left:20px;font-size:var(--cds-font-size-body);line-height:1.55}#bt-section .rg-card li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -112,7 +125,7 @@ window.dash = (() => {
   let t;
   window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(run, 120); });
   return {
-    data, colors, run,
+    data, colors, run, raw: DATA,
     calc: (id, o) => { calcs[id] = o; },
     draw: (name, fn) => { draws[name] = fn; },
     params: () => ({...params}),
@@ -234,6 +247,35 @@ window.dash = (() => {
   </section>
 
   </div>
+
+<div id="bt-section" style="display:contents">
+<div class="rg-intro" id="backtest">
+<h2 class="rg-title">Signal backtest: trading the residual</h2>
+<p class="rg-lede" id="bt-lede"></p>
+<div class="rg-switches" id="bt-ctl"></div>
+</div>
+<div class="rg-tiles" id="bt-tiles"></div>
+<section class="rg-card"><h2 class="rg-h2">Residual, bands and trades</h2><p class="rg-sub" id="bt-c1sub"></p>
+<div class="rg-chart"><svg id="bt-c1" height="320" role="img" aria-label="Residual with bands and trade markers"></svg></div>
+<div class="rg-legend"><span><span class="rg-sw rg-sw-dashed" style="color:var(--cds-chart-reference)"></span>Full-sample ±kσ</span><span><span class="rg-sw rg-sw-band rg-sw-band2"></span>60-day rolling ±kσ (prior days only)</span><span style="color:var(--c1)"><span class="rg-sw rg-sw-dot"></span>Receive (fly rich)</span><span style="color:var(--c0)"><span class="rg-sw rg-sw-dot"></span>Pay (fly cheap)</span><span><span class="rg-sw rg-sw-dot" style="background:none;border:2px solid currentColor;width:9px;height:9px"></span>Exit</span></div>
+</section>
+<section class="rg-card"><h2 class="rg-h2">Cumulative P&amp;L</h2><p class="rg-sub">Change in the actual fly in bp per unit of fly risk, marked at each close, before bid-offer and carry.</p>
+<div class="rg-chart" style="min-height:200px"><svg id="bt-c2" height="200" role="img" aria-label="Cumulative P&L"></svg></div></section>
+<section class="rg-card"><h2 class="rg-h2">Maximise the win rate</h2><p class="rg-sub">Searches every combination of entry (1.5 to 2.5σ), exit (back to 0, ±0.5σ or ±1σ, or a 1 to 10-day hold) and band check, then ranks them. Ties are broken by total P&amp;L. Apply puts that setting on the charts above.</p>
+<div class="rg-switches" id="bt-optctl"></div>
+<div class="rg-tablewrap"><table class="rg-table" id="bt-opt"></table></div><p class="rg-sub" id="bt-optnote"></p></section>
+<section class="rg-card"><h2 class="rg-h2" id="bt-cmph">Exit rule comparison</h2><p class="rg-sub">Same ±kσ entries, different exits. Right column: winning trades out of all trades. Click a row to switch the charts to that rule. Holds are capped at 10 days.</p>
+<div class="bt-bars" id="bt-bars"></div>
+<h3 class="rg-h3">P&amp;L per trade by exit rule, bp</h3>
+<div class="rg-tablewrap"><table class="rg-table" id="bt-mx"></table></div>
+<p class="rg-sub" id="bt-mxnote"></p></section>
+<section class="rg-card"><h2 class="rg-h2">Trades for the selected rule</h2><div class="rg-tablewrap"><table class="rg-table" id="bt-tt"></table></div></section>
+<section class="rg-card"><h2 class="rg-h2">How to read it</h2><ul>
+<li><b>Entry:</b> on the first close where the residual reaches +kσ, receive the fly. At −kσ, pay it. σ is the regression's standard error.</li>
+<li><b>Exit at ±0.5σ:</b> close when the residual comes back inside ±0.5σ (you don't wait for full fair value), with a stop 1σ further against you (at least ±3σ) and a 10-day time stop. <b>Fixed hold:</b> close after N trading days, with no stop.</li>
+<li><b>In-sample:</b> the betas are fitted on the whole window, so each day's fair value already knows the future. The next step is to refit the betas every day on data up to that day. With 4 trades in 6 months, read this as a sketch, not proof.</li>
+</ul></section>
+</div>
 </div>
 
 <script>
@@ -684,6 +726,109 @@ dash.draw('tsma', (el) => {
 </script>
 
 <script>dash.run();</script>
+<script>
+// Signal backtest: trades the levels residual at ±kσ using the page's DATA (in-sample fit).
+{
+const D=Object.fromEntries(Object.entries(dash.raw).map(([w,v])=>[w,{sigma:v.fit_levels[0].sigma,rows:v.regression_levels.map(r=>[r.date,r.actual,r.fitted,r.residual])}]));
+const $=i=>document.getElementById(i);
+const f=(v,n=2)=>(v>0.004?'+':v<-0.004?'−':'')+Math.abs(v).toFixed(n);
+const dfmt=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+const EXITS=[['fv','Back inside ±0.5σ'],['1','1-day hold'],['3','3-day hold'],['5','5-day hold'],['10','10-day hold']];
+const st={win:'6m',k:2,ex:'fv',cf:false};
+const exLab=v=>v=='fv'?'At ±0.5σ':String(v)[0]=='b'?(+String(v).slice(1)?'At ±'+String(v).slice(1)+'σ':'At 0'):v+'d';
+const exName=v=>v=='fv'?'Back inside ±0.5σ':String(v)[0]=='b'?(+String(v).slice(1)?'Back inside ±'+String(v).slice(1)+'σ':'Back to 0'):v+'-day hold';
+const opts=()=>{const ex=EXITS.map(([v])=>v);if(!ex.includes(st.ex))ex.push(st.ex);const ks=[1.5,2,2.5];if(!ks.includes(st.k)){ks.push(st.k);ks.sort((a,b)=>a-b)}return [['win','Window',[['6m','6m'],['3m','3m']]],['k','Entry',ks.map(k=>[k,k+'σ'])],['ex','Exit',ex.map(v=>[v,exLab(v)])],['cf','60d band check',[[false,'Off'],[true,'On']]]]};
+function run(o){
+  const {rows,sigma}=D[o.win],n=rows.length,res=rows.map(r=>r[3]),act=rows.map(r=>r[1]),z=res.map(v=>v/sigma),bw=60;
+  const mu=[],sd=[];
+  for(let j=0;j<n;j++){if(j<bw){mu.push(null);sd.push(null);continue}
+    const w=res.slice(j-bw,j),m=w.reduce((a,b)=>a+b,0)/w.length;mu.push(m);sd.push(Math.sqrt(w.reduce((a,b)=>a+(b-m)**2,0)/(w.length-1)))}
+  const band=o.ex==='fv'?0.5:String(o.ex)[0]==='b'?+String(o.ex).slice(1):null,hold=band==null?+o.ex:0;let pos=0,cur=null,cum=0;const tr=[],pnl=[];
+  for(let j=0;j<n;j++){
+    if(j>0&&pos)cum+=pos*(act[j]-act[j-1]);
+    if(pos){const held=j-cur.j;let why=null;
+      if(hold){if(held>=hold)why=hold+'-day hold'}
+      else{const nm=band?'Inside ±'+band+'σ':'Back to 0';if(pos<0&&z[j]<=band)why=nm;if(pos>0&&z[j]>=-band)why=nm;
+        if(pos<0&&z[j]>=Math.max(3,cur.z+1))why='Stop';if(pos>0&&z[j]<=Math.min(-3,cur.z-1))why='Stop';
+        if(!why&&held>=10)why='10-day stop'}
+      if(why){Object.assign(cur,{xj:j,why,days:held,pnl:pos*(act[j]-act[cur.j])});tr.push(cur);pos=0;cur=null}
+    }else if(j>0&&Math.abs(z[j])>=o.k&&Math.abs(z[j-1])<o.k){
+      const hi=z[j]>0;
+      if(!o.cf||(sd[j]!=null&&(hi?res[j]>mu[j]+o.k*sd[j]:res[j]<mu[j]-o.k*sd[j]))){pos=hi?-1:1;cur={j,side:pos,z:z[j],d:rows[j][0]}}
+    }
+    pnl.push(cum);
+  }
+  if(cur){Object.assign(cur,{xj:null,why:'Open',days:n-1-cur.j,pnl:pos*(act[n-1]-act[cur.j])});tr.push(cur)}
+  let pk=0,dd=0;pnl.forEach(v=>{pk=Math.max(pk,v);dd=Math.min(dd,v-pk)});
+  const tot=tr.reduce((a,t)=>a+t.pnl,0);
+  return {rows,sigma,res,mu,sd,tr,pnl,dd,n,tot,z};
+}
+function months(rows,x,H){let s='',last='',px=-99;rows.forEach((r,j)=>{const m=r[0].slice(0,7);if(m!==last&&x(j)-px>34){last=m;px=x(j);const[yy,mm]=m.split('-').map(Number);s+=`<text class="rg-lab" x="${x(j)}" y="${H-4}">${new Date(yy,mm-1,1).toLocaleDateString('en-GB',{month:'short'})}</text>`}});return s}
+function grid(L,R,y,lo,hi,step){let s='';for(let v=Math.ceil(lo/step)*step;v<=hi;v+=step)s+=`<line x1="${L}" x2="${R}" y1="${y(v)}" y2="${y(v)}" style="stroke:${v==0?'var(--cds-chart-axis)':'var(--cds-chart-grid)'}"/><text class="rg-lab" x="${L-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;return s}
+function draw1(R){
+  const svg=$('bt-c1'),W=svg.clientWidth||700,H=320,L=36,Rm=8,T=10,B=24,{rows,res,mu,sd,sigma,n}=R,k=st.k;
+  const band=[];for(let j=0;j<n;j++)if(sd[j]!=null)band.push(mu[j]-k*sd[j],mu[j]+k*sd[j]);
+  const all=res.concat(band,[k*sigma,-k*sigma]),lo=Math.min(...all)-.3,hi=Math.max(...all)+.3;
+  const x=j=>L+(W-L-Rm)*j/(n-1),y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  let s=grid(L,W-Rm,y,lo,hi,1);
+  const idx=[...Array(n).keys()].filter(j=>sd[j]!=null);
+  if(idx.length)s+=`<path d="M${idx.map(j=>x(j)+','+y(mu[j]+k*sd[j])).join('L')}L${idx.slice().reverse().map(j=>x(j)+','+y(mu[j]-k*sd[j])).join('L')}Z" style="fill:color-mix(in srgb,var(--c0) 12%,transparent)"/>`;
+  [1,-1].forEach(g=>s+=`<line x1="${L}" x2="${W-Rm}" y1="${y(g*k*sigma)}" y2="${y(g*k*sigma)}" style="stroke:var(--cds-chart-reference);stroke-dasharray:5 4"/><text class="rg-lab" x="${W-Rm}" y="${y(g*k*sigma)+(g>0?-5:13)}" text-anchor="end">${g>0?'+':'−'}${k}σ</text>`);
+  s+=`<path d="M${res.map((v,j)=>x(j)+','+y(v)).join('L')}" style="fill:none;stroke:var(--color-fg);stroke-width:1.5"/>`;
+  R.tr.forEach(t=>{const c=t.side<0?'var(--c1)':'var(--c0)';
+    if(t.xj!=null)s+=`<line x1="${x(t.j)}" x2="${x(t.xj)}" y1="${y(res[t.j])}" y2="${y(res[t.xj])}" style="stroke:${c};stroke-width:1.5;stroke-dasharray:3 3"/><circle cx="${x(t.xj)}" cy="${y(res[t.xj])}" r="5.5" style="fill:var(--color-panel);stroke:${c};stroke-width:2.5"><title>Exit ${t.why}</title></circle>`;
+    s+=`<circle cx="${x(t.j)}" cy="${y(res[t.j])}" r="6" style="fill:${c}"><title>${t.side<0?'Receive':'Pay'} ${t.d}</title></circle>`});
+  s+=months(rows,x,H);svg.innerHTML=s;
+}
+function draw2(R){
+  const svg=$('bt-c2'),W=svg.clientWidth||700,H=200,L=36,Rm=50,T=10,B=22,{pnl,rows,n}=R;
+  const lo=Math.min(0,...pnl)-1,hi=Math.max(0,...pnl)+1,x=j=>L+(W-L-Rm)*j/(n-1),y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  let s=grid(L,W-Rm,y,lo,hi,hi-lo>20?5:2);
+  s+=`<path d="M${pnl.map((v,j)=>x(j)+','+y(v)).join('L')}" style="fill:none;stroke:var(--c0);stroke-width:2"/>`;
+  s+=`<text x="${W-Rm+6}" y="${y(pnl[n-1])+4}" style="fill:var(--color-fg);font-size:var(--cds-font-size-caption);font-weight:600">${f(pnl[n-1],1)}bp</text>`;
+  s+=months(rows,x,H);svg.innerHTML=s;
+}
+
+const opt={obj:'hit',mn:3};
+function optim(){
+  const K=[1.5,1.75,2,2.25,2.5],EX=['b0','fv','b1',...Array.from({length:10},(_,i)=>String(i+1))],res=[];
+  for(const k of K)for(const ex of EX)for(const cf of [false,true]){const r=run({win:st.win,k,ex,cf}),n=r.tr.length;if(n<opt.mn)continue;const w=r.tr.filter(t=>t.pnl>0).length;res.push({k,ex,cf,n,w,hit:w/n,tot:r.tot,avg:r.tot/n,dd:r.dd})}
+  const sc=opt.obj==='hit'?(a,b)=>b.hit-a.hit||b.tot-a.tot||b.n-a.n:(a,b)=>b.tot-a.tot||b.hit-a.hit;
+  res.sort(sc);const top=res.slice(0,10),tested=K.length*EX.length*2;
+  const sw=(key,lab,o)=>`<span class="bt-grp"><span class="bt-lab">${lab}</span><span class="rg-switch" role="group" aria-label="${lab}">${o.map(([v,l])=>`<button type="button" class="rg-seg" data-k="${key}" data-v="${v}" aria-pressed="${String(opt[key])===String(v)}">${l}</button>`).join('')}</span></span>`;
+  $('bt-optctl').innerHTML=sw('obj','Maximise',[['hit','Win rate'],['tot','Total P&L']])+sw('mn','Min trades',[[2,'2'],[3,'3'],[4,'4']]);
+  const cur=r=>r.k===st.k&&String(r.ex)===String(st.ex)&&r.cf===st.cf;
+  $('bt-opt').innerHTML='<thead><tr><th>Rank</th><th>Entry</th><th>Exit</th><th>Band check</th><th>Trades</th><th>Won</th><th>Win rate</th><th>Total P&amp;L</th><th>Avg</th><th>Max DD</th><th></th></tr></thead><tbody>'+
+   (top.length?top.map((r,i)=>`<tr${cur(r)?' style="background:var(--color-bg);font-weight:600"':''}><td>${i+1}</td><td>${r.k}σ</td><td>${exName(r.ex)}</td><td>${r.cf?'On':'Off'}</td><td>${r.n}</td><td>${r.w}</td><td>${Math.round(100*r.hit)}%</td><td>${f(r.tot,1)}bp</td><td>${f(r.avg,1)}bp</td><td>${f(r.dd,1)}bp</td><td>${cur(r)?'Shown':`<button type="button" class="rg-seg" style="border:1px solid var(--color-border-line);border-radius:6px" data-k="apply" data-v='${JSON.stringify({k:r.k,ex:r.ex,cf:r.cf})}'>Apply</button>`}</td></tr>`).join(''):'<tr><td colspan="11">No setting has that many trades.</td></tr>')+'</tbody>';
+  const best=res[0];
+  $('bt-optnote').textContent=`${tested} settings tested on the ${st.win} fit, ${res.length} with at least ${opt.mn} trades. `+(best&&best.hit===1?`${res.filter(r=>r.hit===1).length} of them won every trade, so a 100% win rate here says little: with so few trades it is easy to find by chance. Prefer settings that stay near the top when you change the window or the minimum trades.`:'');
+}
+function ctl(){
+  $('bt-ctl').innerHTML=opts().map(([key,lab,opts])=>`<span class="bt-grp"><span class="bt-lab">${lab}</span><span class="rg-switch" role="group" aria-label="${lab}">${opts.map(([v,l])=>`<button type="button" class="rg-seg" data-k="${key}" data-v="${v}" aria-pressed="${String(st[key])===String(v)}">${l}</button>`).join('')}</span></span>`).join('');
+}
+function render(){
+  ctl();
+  const R=run(st),{tr,rows,sigma,n,z}=R,wins=tr.filter(t=>t.pnl>0).length;
+  const all=EXITS.map(([v,l])=>[v,l,run({...st,ex:v})]),best=all.reduce((a,b)=>b[2].tot>a[2].tot?b:a);
+  const fv=all[0][2],fixed=all.slice(1),bf=fixed.reduce((a,b)=>b[2].tot>a[2].tot?b:a);
+  $('bt-lede').innerHTML=`On the ${st.win} fit, the ±${st.k}σ rule fired <b>${fv.tr.length}</b> times. Exiting as soon as the residual is back inside ±0.5σ made <b>${f(fv.tot,1)}bp</b>, ${fv.tr.filter(t=>t.pnl>0).length} of ${fv.tr.length} winners, held ${fv.tr.length?(fv.tr.reduce((a,t)=>a+t.days,0)/fv.tr.length).toFixed(1):'–'} days on average. The best fixed hold, ${bf[0]} days, made <b>${f(bf[2].tot,1)}bp</b>${bf[2].tot>fv.tot?': the fly often keeps moving after the residual normalises, because fair value moves too':''}. Today (${dfmt(rows[n-1][0])}) the residual is <b>${f(z[n-1])}σ</b>, so there is ${Math.abs(z[n-1])>=st.k?'<b>a signal</b>':'no signal'}.`;
+  const avgH=tr.length?tr.reduce((a,t)=>a+t.days,0)/tr.length:0;
+  $('bt-tiles').innerHTML=[['Trades',tr.length],['Total P&L',f(R.tot,1)+'bp'],['Hit rate',tr.length?Math.round(100*wins/tr.length)+'%':'–'],['Avg per trade',tr.length?f(R.tot/tr.length,1)+'bp':'–'],['Avg hold',tr.length?avgH.toFixed(1)+'d':'–'],['Max drawdown',f(R.dd,1)+'bp']].map(([k,v])=>`<div class="rg-tile"><div class="rg-tile-k">${k}</div><div class="rg-tile-v">${v}</div></div>`).join('');
+  $('bt-c1sub').textContent=`σ = ${sigma}bp on the ${st.win} fit, so ±${st.k}σ = ±${(st.k*sigma).toFixed(2)}bp. Filled dots are entries and rings are exits, under: ${exName(st.ex).toLowerCase()}.`;
+  const mx=Math.max(...all.map(a=>Math.abs(a[2].tot)),1),neg=all.some(a=>a[2].tot<0),z0=neg?50:0,sc=neg?50:100;
+  $('bt-bars').innerHTML=all.map(([v,l,r])=>{const w=Math.abs(r.tot)/mx*sc,left=r.tot>=0?z0:z0-w;return `<button type="button" class="bt-bar" data-k="ex" data-v="${v}" aria-pressed="${st.ex===v}"><span>${l}</span><span class="bt-track"><i style="left:${left}%;width:${w}%"></i>${neg?'<b style="left:50%"></b>':''}</span><span class="bt-v ${r.tot<0?'bt-neg':''}">${f(r.tot,1)}bp</span><span class="bt-h">${r.tr.filter(t=>t.pnl>0).length} of ${r.tr.length} won</span></button>`}).join('');
+  const ents=[...new Set(all.flatMap(a=>a[2].tr.map(t=>t.d)))].sort();
+  $('bt-mx').innerHTML='<thead><tr><th>Entry</th><th>Side</th>'+EXITS.map(([v])=>`<th>${v=='fv'?'±0.5σ':v+'d'}</th>`).join('')+'</tr></thead><tbody>'+ents.map(d=>{const t0=all.flatMap(a=>a[2].tr).find(t=>t.d===d);return `<tr><td>${dfmt(d)}</td><td class="${t0.side<0?'bt-rec':'bt-pay'}">${t0.side<0?'Receive':'Pay'}</td>`+all.map(([v,l,r])=>{const t=r.tr.find(t=>t.d===d);return `<td class="${t&&t.pnl<0?'bt-neg':''}">${t?f(t.pnl)+(t.why==='Open'?'*':''):'<span style="color:var(--color-fg-muted)">skipped</span>'}</td>`}).join('')+'</tr>'}).join('')+'<tr><td><b>Total</b></td><td></td>'+all.map(([v,l,r])=>`<td><b>${f(r.tot,1)}</b></td>`).join('')+'</tr></tbody>';
+  $('bt-mxnote').textContent='Skipped: a signal that fired while an earlier trade was still on. * still open, marked at the last close.';
+  $('bt-tt').innerHTML='<thead><tr><th>Entry</th><th>Side</th><th>Fly in</th><th>Residual z</th><th>Exit</th><th>Fly out</th><th>Reason</th><th>Days</th><th>P&amp;L, bp</th></tr></thead><tbody>'+(tr.length?tr.map(t=>`<tr><td>${dfmt(t.d)}</td><td class="${t.side<0?'bt-rec':'bt-pay'}">${t.side<0?'Receive':'Pay'}</td><td>${rows[t.j][1].toFixed(2)}</td><td>${f(t.z)}σ</td><td>${t.xj!=null?dfmt(rows[t.xj][0]):'Open'}</td><td>${(t.xj!=null?rows[t.xj][1]:rows[n-1][1]).toFixed(2)}</td><td>${t.why}</td><td>${t.days}</td><td class="${t.pnl<0?'bt-neg':''}"><b>${f(t.pnl)}</b></td></tr>`).join(''):'<tr><td colspan="9">No signals with these settings.</td></tr>')+'</tbody>';
+  optim();
+  draw1(R);draw2(R);
+}
+document.getElementById('bt-section').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k,v=b.dataset.v;if(k==='apply'){Object.assign(st,JSON.parse(v));}else if(k==='obj'||k==='mn'){opt[k]=k==='mn'?+v:v}else st[k]=k==='k'?+v:k==='cf'?v==='true':v;render()});
+render();
+let tm;const ro=new ResizeObserver(()=>{clearTimeout(tm);tm=setTimeout(render,80)});ro.observe($('bt-c1'));
+}
+</script>
 <script>
 (() => {
   const page = document.querySelector('.rg-page');
