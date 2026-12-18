@@ -82,6 +82,15 @@ body { margin: 0; background: var(--color-bg); color: var(--color-fg); font-fami
 .rg-zoomctl button:hover:not(:disabled) { background: var(--color-bg); }
 .rg-zoomctl .rg-zoomval { min-width: 56px; text-align: center; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; border-left: 1px solid var(--color-border-line); padding: 6px 4px; }
 .rg-zoomctl #rg-zoom-reset { font-size: var(--cds-font-size-caption); }
+/* Tabs */
+.rg-tabs{display:flex;gap:4px;border-bottom:1px solid var(--color-border-line);margin-top:var(--cds-gap-md)}
+.rg-tab{font:inherit;font-size:var(--cds-font-size-body);padding:10px 16px;min-height:44px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;color:var(--color-fg-muted);cursor:pointer}
+.rg-tab:hover{color:var(--color-fg)}
+.rg-tab[aria-selected="true"]{color:var(--color-fg);border-bottom-color:var(--c0);font-weight:var(--cds-font-weight-medium)}
+.rg-tab:focus-visible{outline:2px solid var(--c0);outline-offset:2px}
+#bt-section{display:contents}
+body:not(.tab-bt) #bt-section{display:none}
+body.tab-bt .rg-mode,body.tab-bt #intro .rg-switches{display:none !important}
 /* Signal backtest */
 .bt-bars{display:grid;gap:6px;font-size:var(--cds-font-size-caption)}
 .bt-bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 5.5em 6em;gap:10px;align-items:center;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:4px 6px;border-radius:6px;cursor:pointer;min-height:36px}
@@ -136,6 +145,10 @@ window.dash = (() => {
 <div class="rg">
   <header class="rg-intro" id="intro">
     <h1 class="rg-title">5s10s30s 6s regression model</h1>
+    <div class="rg-tabs" role="tablist" aria-label="Page sections">
+      <button type="button" class="rg-tab" role="tab" id="tab-model" data-tab="model" aria-selected="true">Regression model</button>
+      <button type="button" class="rg-tab" role="tab" id="tab-backtest" data-tab="backtest" aria-selected="false">Signal backtest</button>
+    </div>
     <div class="rg-switches">
     <div class="rg-switch" role="group" aria-label="Run the regression on">
       <button type="button" class="rg-seg" data-set="levels" aria-pressed="true">Levels (values)</button>
@@ -248,8 +261,8 @@ window.dash = (() => {
 
   </div>
 
-<div id="bt-section" style="display:contents">
-<div class="rg-intro" id="backtest">
+<div id="bt-section" role="tabpanel" aria-labelledby="tab-backtest">
+<div class="rg-intro" id="bt-intro">
 <h2 class="rg-title">Signal backtest: trading the residual</h2>
 <p class="rg-lede" id="bt-lede"></p>
 <div class="rg-switches" id="bt-ctl"></div>
@@ -726,6 +739,28 @@ dash.draw('tsma', (el) => {
 </script>
 
 <script>dash.run();</script>
+<script>
+// Tabs: "Regression model" and "Signal backtest". #backtest in the URL opens the backtest tab.
+(() => {
+  const tabs = document.querySelectorAll('.rg-tab');
+  function show(name, push) {
+    const bt = name === 'backtest';
+    document.body.classList.toggle('tab-bt', bt);
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    if (push) history.replaceState(null, '', bt ? '#backtest' : location.pathname + location.search);
+    if (!bt) dash.run();
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => show(t.dataset.tab, true)));
+  document.querySelector('.rg-tabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const list = [...tabs], i = list.indexOf(document.activeElement), j = (i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length;
+    list[j].focus(); show(list[j].dataset.tab, true);
+  });
+  const fromHash = () => show(location.hash === '#backtest' ? 'backtest' : 'model', false);
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+</script>
 <script>
 // Signal backtest: trades the levels residual at ±kσ using the page's DATA (in-sample fit).
 {
