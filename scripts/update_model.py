@@ -1,8 +1,9 @@
-"""Rebuild the DATA block of index.html from a Bloomberg export.
+"""Rebuild the DATA, HISTORY and MOMENTUM blocks of index.html from a Bloomberg export.
 
 Usage: python scripts/update_model.py data.xlsx index.html END_DATE
 The workbook has date/value column pairs: 5s10s30s, Vol(3m10y), OAT/RX, 1y1y 6s (in %), US 5s10s30s.
 Windows: 3m and 6m back from END_DATE. Rows with a missing input (e.g. US holidays) are dropped.
+HISTORY holds every day where all five series exist (section 3), MOMENTUM every close of the fly (Momentum tab).
 """
 import json, math, sys
 import openpyxl
@@ -13,6 +14,8 @@ from statsmodels.stats.diagnostic import acorr_breusch_godfrey, het_breuschpagan
 from statsmodels.stats.stattools import durbin_watson, jarque_bera
 from statsmodels.tsa.stattools import coint
 TERMS=['Vol(3m10y)','SOFR 5s10s30s','OAT/RX','1y1y 6s']
+# ECB meetings, drawn as dotted lines in section 3. Add new ones here.
+ECB=['2024-07-18', '2024-09-12', '2024-10-17', '2024-12-12', '2025-01-30', '2025-03-06', '2025-04-17', '2025-06-05', '2025-07-24', '2025-09-11', '2025-10-30', '2025-12-18', '2026-02-05', '2026-03-19', '2026-04-30', '2026-06-11', '2026-07-23', '2026-09-10', '2026-10-29', '2026-12-17']
 R={"Engle-Granger cointegration p-value (1 lag)":"Below 0.05: residual is stationary, so the levels relationship is not spurious",
 "Engle-Granger p-value (lags picked by AIC)":"Same test with many lags; weak on short samples. If it disagrees with the 1-lag test, treat cointegration as uncertain",
 "Durbin-Watson":"Near 2 means no autocorrelation; well below 2 means plain t-stats are overstated (see Newey-West t)",
@@ -45,10 +48,16 @@ def fit(y,X,lev,levels_df):
     ("Breusch-Pagan p-value",r(het_breuschpagan(e,Xc)[1],4)),("Jarque-Bera p-value",r(jarque_bera(e)[1],4)),
     ("Residual AR(1) coefficient",r(ar1,2)),("Residual half-life (days)",r(hl,1) if hl else None),("Out-of-sample RMSE, last third of window (bp)",r(oos,2))]
   return rows,coefs,[dict(r2=r(m.rsquared,3),adj_r2=r(m.rsquared_adj,3),f=r(m.fvalue,1),sigma=r(np.sqrt(m.scale),2),n=int(m.nobs),dw=r(durbin_watson(e),2))],[dict(test=a,value=v,reading=R[a]) for a,v in diag]
-def build(path,end,starts,override=None):
-  c=load(path)
-  if override: c['fly'].update(override)
-  df=pd.DataFrame({'y':c['fly'],TERMS[0]:c['vol'],TERMS[1]:c['us'],TERMS[2]:c['oat'],TERMS[3]:{k:v*100 for k,v in c['y1'].items()}}).dropna().sort_index()
+def frame(c):
+  return pd.DataFrame({'y':c['fly'],TERMS[0]:c['vol'],TERMS[1]:c['us'],TERMS[2]:c['oat'],TERMS[3]:{k:v*100 for k,v in c['y1'].items()}}).dropna().sort_index()
+def history(c,end):
+  df=frame(c).loc[:end]; days=list(df.index)
+  return dict(dates=days,ecb=[d for d in ECB if days[0]<=d<=days[-1]],series=[dict(term='5s10s30s 6s' if k=='y' else k,v=[r(v,2) for v in df[k]]) for k in ['y']+TERMS])
+def momentum(c,end):
+  days=[d for d in sorted(c['fly']) if d<=end]
+  return dict(dates=days,v=[r(c['fly'][d],2) for d in days])
+def build(c,end,starts):
+  df=frame(c)
   out={}
   for w,s in starts.items():
     L=df.loc[s:end]; D=L.diff().dropna(); o={}
@@ -76,6 +85,8 @@ if __name__=='__main__':
   xlsx,html,end=sys.argv[1:4]
   e=pd.Timestamp(end)
   starts={'3m':(e-pd.DateOffset(months=3)).date().isoformat(),'6m':(e-pd.DateOffset(months=6)).date().isoformat()}
-  out=build(xlsx,end,starts)
-  s=open(html).read(); i=s.index('const DATA = ')+13; _,n=json.JSONDecoder().raw_decode(s[i:])
-  open(html,'w').write(s[:i]+json.dumps(out,separators=(',',':'))+s[i+n:])
+  c=load(xlsx); s=open(html).read()
+  for name,val in [('DATA',build(c,end,starts)),('HISTORY',history(c,end)),('MOMENTUM',momentum(c,end))]:
+    i=s.index(f'const {name} = ')+len(f'const {name} = '); _,n=json.JSONDecoder().raw_decode(s[i:])
+    s=s[:i]+json.dumps(val,separators=(',',':'))+s[i+n:]
+  open(html,'w').write(s)
