@@ -192,7 +192,7 @@ window.dash = (() => {
 
   <section class="rg-card" id="chart-regression-levels">
     <h2 class="rg-h2">2. Regression on levels: actual 5s10s30s 6s vs model fitted value</h2>
-    <p class="rg-eq" id="equation-levels">5s10s30s 6s = <b data-draw="eq" data-mode="levels" data-term="Intercept" data-source="coefs_levels" data-field="coef" data-where="term=Intercept">—</b> + <b data-draw="eq" data-mode="levels" data-term="Vol(3m10y)" data-source="coefs_levels" data-field="coef" data-where="term=Vol(3m10y)">—</b> × Vol(3m10y) + <b data-draw="eq" data-mode="levels" data-term="SOFR 5s10s30s" data-source="coefs_levels" data-field="coef" data-where="term=SOFR 5s10s30s">—</b> × SOFR 5s10s30s + <b data-draw="eq" data-mode="levels" data-term="OAT/RX" data-source="coefs_levels" data-field="coef" data-where="term=OAT/RX">—</b> × OAT/RX + <b data-draw="eq" data-mode="levels" data-term="1y1y 6s" data-source="coefs_levels" data-field="coef" data-where="term=1y1y 6s">—</b> × 1y1y 6s</p>
+    <p class="rg-eq" id="equation-levels" data-draw="equation" data-mode="levels"></p>
     <div class="rg-legend">
       <span><i class="rg-sw rg-sw-dot" data-c="0"></i>Daily observation</span>
       <span><i class="rg-sw" data-c="1"></i>Regression line</span>
@@ -268,7 +268,7 @@ window.dash = (() => {
 
   <section class="rg-card" id="chart-regression-changes">
     <h2 class="rg-h2">2. Regression on daily changes: actual vs model-implied daily move</h2>
-    <p class="rg-eq" id="equation-changes">Δ5s10s30s 6s = <b data-draw="eq" data-mode="changes" data-term="Intercept" data-source="coefs_changes" data-field="coef" data-where="term=Intercept">—</b> + <b data-draw="eq" data-mode="changes" data-term="Vol(3m10y)" data-source="coefs_changes" data-field="coef" data-where="term=Vol(3m10y)">—</b> × ΔVol(3m10y) + <b data-draw="eq" data-mode="changes" data-term="SOFR 5s10s30s" data-source="coefs_changes" data-field="coef" data-where="term=SOFR 5s10s30s">—</b> × ΔSOFR 5s10s30s + <b data-draw="eq" data-mode="changes" data-term="OAT/RX" data-source="coefs_changes" data-field="coef" data-where="term=OAT/RX">—</b> × ΔOAT/RX + <b data-draw="eq" data-mode="changes" data-term="1y1y 6s" data-source="coefs_changes" data-field="coef" data-where="term=1y1y 6s">—</b> × Δ1y1y 6s</p>
+    <p class="rg-eq" id="equation-changes" data-draw="equation" data-mode="changes"></p>
     <div class="rg-legend">
       <span><i class="rg-sw rg-sw-dot" data-c="0"></i>Daily observation</span>
       <span><i class="rg-sw" data-c="1"></i>Regression line</span>
@@ -493,10 +493,14 @@ dash.draw('l-verdict', (el) => {
       : 'close to its fair value, inside ±1σ';
   }
 });
-dash.draw('eq', (el) => {
-  const s = dash.data(src(el, 'coefs'));
-  const r = s.status === 'ok' ? s.data.find((d) => d.term === el.dataset.term) : null;
-  setText(el, r && RG.f4(+r.coef));
+dash.draw('equation', (el) => {
+  const s = dash.data(src(el, 'coefs')), lev = el.dataset.mode !== 'changes', d = lev ? '' : 'Δ';
+  if (s.status !== 'ok') { el.textContent = '—'; return; }
+  // Levels: constant to 0.1 bp and betas as whole percentages. The exact betas are in the table of the same section.
+  const k0 = (v) => (lev ? (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) : RG.f4(v)), k = (v) => (lev ? Math.round(100 * v) + '%' : RG.f4(v));
+  const b = (v) => { const e = document.createElement('b'); e.textContent = v; return e; };
+  el.replaceChildren(d + '5s10s30s 6s = ', ...s.data.flatMap((r, i) => (i === 0 ? [b(k0(+r.coef))]
+    : [+r.coef < 0 ? ' − ' : ' + ', b(k(Math.abs(+r.coef))), ' × ' + d + r.term])));
 });
 const tileFmt = {r2: RG.f3, adj_r2: RG.f3, sigma: RG.f2, f: RG.f1, n: RG.int, dw: RG.f2};
 dash.draw('tile', (el) => {
