@@ -61,7 +61,16 @@ def load(p):
   rows=list(ws.iter_rows(min_row=3,values_only=True))
   cols={}
   for j,name in enumerate(['fly','vol','oat','y1','us']):
-    cols[name]={r[2*j].date().isoformat():r[2*j+1] for r in rows if r[2*j] is not None and r[2*j+1] is not None}
+    # A date can appear twice when a fresh pull is pasted above an older one.
+    # Keep the first (top) value and warn when the two copies disagree.
+    col={}
+    for r in rows:
+      if r[2*j] is None or r[2*j+1] is None: continue
+      d=r[2*j].date().isoformat()
+      if d not in col: col[d]=r[2*j+1]
+      elif abs(col[d]-r[2*j+1])>1e-9:
+        print(f'warning: {name} {d} appears twice ({col[d]} kept, {r[2*j+1]} dropped)',file=sys.stderr)
+    cols[name]=col
   return cols
 if __name__=='__main__':
   xlsx,html,end=sys.argv[1:4]
